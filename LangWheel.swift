@@ -128,6 +128,25 @@ final class HUD {
 
 let hud = HUD()
 
+var cycleGen = 0   // номер последнего переключения: новое нажатие отменяет проверку старого
+
+/// Включает раскладку и сверяет результат с тем, что реально стоит в системе.
+/// Если после нашего выбора раскладку ещё раз сменил кто-то другой (например, системное
+/// действие глобуса, не успевшее выключиться), — выбираем нужную снова. Плашка в итоге
+/// показывает то, что действительно включено, а не то, что мы хотели.
+func verify(_ target: Entry, in all: [Entry], gen: Int, attempt: Int) {
+    guard gen == cycleGen else { return }
+    let cur = sourceID(TISCopyCurrentKeyboardInputSource().takeRetainedValue()) ?? ""
+    if cur == target.info.id { return }
+    NSLog("LangWheel: рассинхрон, хотели \(target.info.id), стоит \(cur), попытка \(attempt)")
+    if attempt < 3 {
+        _ = TISSelectInputSource(target.src)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { verify(target, in: all, gen: gen, attempt: attempt + 1) }
+    } else if let n = all.firstIndex(where: { $0.info.id == cur }) {
+        hud.show(code: all[n].info.code, color: palette[n % palette.count])   // не удалось — честно покажем, что стоит
+    }
+}
+
 func cycle() {
     // Список читаем при каждом нажатии: добавил или убрал раскладку в системе — подхватится сразу.
     let all = enabledSources()
@@ -137,7 +156,13 @@ func cycle() {
     for step in 1...all.count {
         let n = (idx + step + all.count) % all.count
         let err = TISSelectInputSource(all[n].src)
-        if err == noErr { hud.show(code: all[n].info.code, color: palette[n % palette.count]); return }
+        if err == noErr {
+            hud.show(code: all[n].info.code, color: palette[n % palette.count])
+            cycleGen += 1
+            let gen = cycleGen, target = all[n]
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { verify(target, in: all, gen: gen, attempt: 1) }
+            return
+        }
         NSLog("LangWheel: TISSelectInputSource(\(all[n].info.id)) error \(err)")
     }
 }

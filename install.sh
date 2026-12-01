@@ -24,6 +24,12 @@ if [ "$1" = "--uninstall" ]; then
   else
     defaults write com.apple.HIToolbox AppleFnUsageType -int "$PREV"
   fi
+  PREVH=$(cat "$DIR/prev_fn_host" 2>/dev/null || echo unset)
+  if [ "$PREVH" = "unset" ]; then
+    defaults -currentHost delete com.apple.HIToolbox AppleFnUsageType 2>/dev/null || true
+  else
+    defaults -currentHost write com.apple.HIToolbox AppleFnUsageType -int "$PREVH"
+  fi
   defaults write com.apple.symbolichotkeys AppleSymbolicHotKeys -dict-add 60 "$HK60_ON"
   rm -rf "$DIR"
   killall cfprefsd 2>/dev/null || true
@@ -37,6 +43,8 @@ command -v swiftc >/dev/null || { echo "Нет swiftc. Поставь: xcode-sel
 mkdir -p "$DIR"
 # прежнее значение действия глобуса — запоминаем один раз, для отката
 [ -f "$DIR/prev_fn" ] || { defaults read com.apple.HIToolbox AppleFnUsageType 2>/dev/null || echo unset; } > "$DIR/prev_fn"
+
+[ -f "$DIR/prev_fn_host" ] || { defaults -currentHost read com.apple.HIToolbox AppleFnUsageType 2>/dev/null || echo unset; } > "$DIR/prev_fn_host"
 
 echo "Собираю программу (около минуты)..."
 swiftc -O -o "$DIR/LangWheel" "$SRC"
@@ -57,7 +65,9 @@ PL
 
 defaults write com.apple.symbolichotkeys AppleSymbolicHotKeys -dict-add 60 "$HK60_OFF"
 defaults write com.apple.HIToolbox AppleFnUsageType -int 0
+defaults -currentHost write com.apple.HIToolbox AppleFnUsageType -int 0   # на части маков действует только эта копия
 killall cfprefsd 2>/dev/null || true
+killall TextInputMenuAgent 2>/dev/null || true   # значок раскладки в углу перечитает настройки
 /System/Library/PrivateFrameworks/SystemAdministration.framework/Resources/activateSettings -u 2>/dev/null || true
 
 launchctl bootout "gui/$UIDN/$LABEL" 2>/dev/null || true
@@ -71,4 +81,6 @@ echo
 echo "Готово. Если macOS спросит про «Мониторинг ввода» — нажми «Разрешить»"
 echo "(Системные настройки → Конфиденциальность и безопасность → Мониторинг ввода → LangWheel)."
 echo "Если после выдачи разрешения глобус молчит — запусти снова: bash install.sh"
+echo "Если плашка показывает один язык, а значок в углу экрана другой — выйди из учётной записи и войди снова"
+echo "(так macOS применяет отключение системного действия глобуса), потом нажми глобус ещё раз."
 echo "Проверка: нажми глобус несколько раз — раскладки пойдут по кругу."
